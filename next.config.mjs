@@ -1,6 +1,7 @@
 
 
 const nextConfig = {
+  transpilePackages: ["framer-motion"],
   experimental: {
     serverActions: {
       allowedOrigins: ["localhost:3000"],

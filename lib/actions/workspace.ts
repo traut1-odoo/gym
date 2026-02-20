@@ -159,6 +159,91 @@ export async function toggleIntegration(
   return { success: true };
 }
 
+// ─── Odoo ────────────────────────────────────────────────────────────────────
+
+const odooConnectSchema = z.object({
+  url: z.string().url("Must be a valid URL (include https://)"),
+  database: z.string().min(1, "Database name is required"),
+  username: z.string().min(1, "Username is required"),
+  apiKey: z.string().min(1, "API key is required"),
+});
+
+export async function connectOdoo(workspaceId: string, formData: FormData) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Not authenticated");
+
+  const membership = await prisma.workspaceMembership.findFirst({
+    where: {
+      workspaceId,
+      userId: session.user.id,
+      role: { in: ["OWNER", "ADMIN"] },
+    },
+  });
+  if (!membership) throw new Error("Unauthorized");
+
+  const data = odooConnectSchema.parse({
+    url: formData.get("url"),
+    database: formData.get("database"),
+    username: formData.get("username"),
+    apiKey: formData.get("apiKey"),
+  });
+
+  // Test the connection before saving
+  try {
+    const { OdooClient } = await import("@/lib/odoo/client");
+    const client = new OdooClient(data);
+    await client.authenticate();
+  } catch (err) {
+    throw new Error(
+      `Odoo connection failed: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
+  await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: {
+      odooUrl: data.url,
+      odooDatabase: data.database,
+      odooUsername: data.username,
+      odooApiKey: data.apiKey,
+      odooConnected: true,
+    },
+  });
+
+  revalidatePath("/integrations");
+  return { success: true };
+}
+
+export async function disconnectOdoo(workspaceId: string) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Not authenticated");
+
+  const membership = await prisma.workspaceMembership.findFirst({
+    where: {
+      workspaceId,
+      userId: session.user.id,
+      role: { in: ["OWNER", "ADMIN"] },
+    },
+  });
+  if (!membership) throw new Error("Unauthorized");
+
+  await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: {
+      odooUrl: null,
+      odooDatabase: null,
+      odooUsername: null,
+      odooApiKey: null,
+      odooConnected: false,
+    },
+  });
+
+  revalidatePath("/integrations");
+  return { success: true };
+}
+
+// ─── User registration ────────────────────────────────────────────────────────
+
 const registerSchema = z.object({
   name: z.string().min(2).max(100),
   email: z.string().email(),

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { IntegrationCard } from "@/components/integrations/IntegrationCard";
 import { StripeConnectForm } from "@/components/integrations/StripeConnectForm";
+import { OdooConnectForm } from "@/components/integrations/OdooConnectForm";
 import { CheckCircle, Plug } from "lucide-react";
 
 async function getWorkspace(userId: string) {
@@ -55,8 +56,10 @@ export default async function IntegrationsPage() {
     },
   ];
 
-  const connectedCount = INTEGRATIONS.filter((i) => i.connected).length +
-    (workspace.stripeConnected ? 1 : 0);
+  const connectedCount =
+    INTEGRATIONS.filter((i) => i.connected).length +
+    (workspace.stripeConnected ? 1 : 0) +
+    (workspace.odooConnected ? 1 : 0);
 
   return (
     <div className="space-y-6">
@@ -69,7 +72,7 @@ export default async function IntegrationsPage() {
         </div>
         <Badge className="bg-violet-100 text-violet-800 border-violet-200" variant="outline">
           <CheckCircle className="mr-1 h-3 w-3" />
-          {connectedCount} / {INTEGRATIONS.length + 1} connected
+          {connectedCount} / {INTEGRATIONS.length + 2} connected
         </Badge>
       </div>
 
@@ -79,6 +82,14 @@ export default async function IntegrationsPage() {
           Payment Processor
         </h2>
         <StripeConnectForm workspace={workspace} />
+      </div>
+
+      {/* Odoo ERP */}
+      <div>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-400">
+          ERP / Management System
+        </h2>
+        <OdooConnectForm workspace={workspace} />
       </div>
 
       {/* Mock Integrations */}
