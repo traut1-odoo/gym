@@ -19,7 +19,6 @@ import {
   Zap,
   Users,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 
 interface RecommendationCardProps {
   recommendation: Recommendation;
@@ -77,12 +76,7 @@ export function RecommendationCard({
   if (status === "DISMISSED") return null;
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-    >
+    <div>
       <Card className="overflow-hidden hover:shadow-md transition-shadow">
         <CardHeader className="pb-3">
           <div className="flex items-start justify-between gap-2">
@@ -142,14 +136,8 @@ export function RecommendationCard({
                 )}
               </button>
 
-              <AnimatePresence>
-                {expanded && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
-                  >
+              {expanded && (
+                  <div className="overflow-hidden">
                     <div className="mb-3 rounded-lg bg-gray-50 p-3">
                       <p className="mb-2 text-xs font-medium text-gray-700">
                         Why it matters
@@ -200,9 +188,8 @@ export function RecommendationCard({
                         </p>
                       </div>
                     )}
-                  </motion.div>
+                  </div>
                 )}
-              </AnimatePresence>
             </>
           )}
 
@@ -244,6 +231,6 @@ export function RecommendationCard({
           )}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }

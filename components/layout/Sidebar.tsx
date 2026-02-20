@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -98,12 +97,7 @@ export function Sidebar({ workspaceName, atRiskCount = 0 }: SidebarProps) {
                     )}
                   >
                     {isActive && (
-                      <motion.div
-                        layoutId="active-nav"
-                        className="absolute inset-0 rounded-md bg-violet-50"
-                        initial={false}
-                        transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
-                      />
+                      <div className="absolute inset-0 rounded-md bg-violet-50" />
                     )}
                     <item.icon
                       className={cn(
