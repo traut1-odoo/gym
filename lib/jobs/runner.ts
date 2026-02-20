@@ -6,6 +6,7 @@ export type JobName =
   | "booking-sync"
   | "reviews-sync"
   | "instagram-sync"
+  | "odoo-sync"
   | "metrics-compute"
   | "risk-compute"
   | "recommendations-generate"
@@ -16,6 +17,7 @@ const JOB_TYPE_MAP: Record<JobName, JobType> = {
   "booking-sync": "BOOKING_SYNC",
   "reviews-sync": "REVIEWS_SYNC",
   "instagram-sync": "INSTAGRAM_SYNC",
+  "odoo-sync": "ODOO_SYNC",
   "metrics-compute": "METRICS_COMPUTE",
   "risk-compute": "RISK_COMPUTE",
   "recommendations-generate": "RECOMMENDATIONS_GENERATE",

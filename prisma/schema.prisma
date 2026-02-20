@@ -85,6 +85,13 @@ model Workspace {
   reviewsConnected  Boolean @default(false)
   instagramConnected Boolean @default(false)
 
+  // Odoo integration
+  odooUrl           String?
+  odooDatabase      String?
+  odooUsername      String?
+  odooApiKey        String?
+  odooConnected     Boolean @default(false)
+
   memberships       WorkspaceMembership[]
   gymMembers        GymMember[]
   subscriptions     GymSubscription[]
@@ -557,6 +564,7 @@ enum JobType {
   BOOKING_SYNC
   REVIEWS_SYNC
   INSTAGRAM_SYNC
+  ODOO_SYNC
   METRICS_COMPUTE
   RISK_COMPUTE
   RECOMMENDATIONS_GENERATE

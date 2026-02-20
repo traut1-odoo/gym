@@ -63,6 +63,11 @@ export async function POST(req: NextRequest) {
         result = await runJob(jobName, workspaceId, () => generateRecommendations(workspaceId) as Promise<Record<string, unknown>>);
         break;
       }
+      case "odoo-sync": {
+        const { syncOdooData } = await import("@/lib/ingestion/odoo-ingestion");
+        result = await runJob(jobName, workspaceId, () => syncOdooData(workspaceId) as Promise<Record<string, unknown>>);
+        break;
+      }
       default:
         return NextResponse.json({ error: "Unknown job" }, { status: 400 });
     }
