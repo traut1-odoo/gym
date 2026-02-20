@@ -1,0 +1,564 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth ────────────────────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String?
+  email          String    @unique
+  emailVerified  DateTime?
+  image          String?
+  hashedPassword String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts    Account[]
+  sessions    Session[]
+  memberships WorkspaceMembership[]
+}
+
+// ─── Workspace (Multi-Tenant) ────────────────────────────────────────────────
+
+model Workspace {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  logoUrl     String?
+  timezone    String   @default("America/New_York")
+  currency    String   @default("usd")
+  address     String?
+  phone       String?
+  website     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Stripe integration
+  stripeAccountId   String?
+  stripeApiKey      String?
+  stripeConnected   Boolean @default(false)
+  stripeWebhookId   String?
+
+  // Mock integrations
+  bookingConnected  Boolean @default(false)
+  reviewsConnected  Boolean @default(false)
+  instagramConnected Boolean @default(false)
+
+  memberships       WorkspaceMembership[]
+  gymMembers        GymMember[]
+  subscriptions     GymSubscription[]
+  paymentEvents     PaymentEvent[]
+  attendanceEvents  AttendanceEvent[]
+  reviews           Review[]
+  socialMetrics     SocialMetric[]
+  metricSnapshots   MetricSnapshot[]
+  riskScores        RiskScore[]
+  recommendations   Recommendation[]
+  automationRules   AutomationRule[]
+  automationRuns    AutomationRun[]
+  jobRuns           JobRun[]
+}
+
+model WorkspaceMembership {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role     @default(MEMBER)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+// ─── Gym Members ─────────────────────────────────────────────────────────────
+
+model GymMember {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  email             String
+  name              String
+  phone             String?
+  avatarUrl         String?
+  joinedAt          DateTime  @default(now())
+  status            MemberStatus @default(ACTIVE)
+  stripeCustomerId  String?
+  tags              String[]  @default([])
+  notes             String?
+  emergencyContact  String?
+  dateOfBirth       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace         Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscriptions     GymSubscription[]
+  paymentEvents     PaymentEvent[]
+  attendanceEvents  AttendanceEvent[]
+  reviews           Review[]
+  riskScores        RiskScore[]
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId])
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  CANCELLED
+  PAUSED
+  TRIAL
+}
+
+// ─── Subscriptions & Payments ─────────────────────────────────────────────────
+
+model GymSubscription {
+  id                   String             @id @default(cuid())
+  workspaceId          String
+  gymMemberId          String
+  stripeSubscriptionId String?            @unique
+  stripePriceId        String?
+  stripeProductId      String?
+  planName             String
+  amount               Float
+  currency             String             @default("usd")
+  interval             BillingInterval    @default(MONTHLY)
+  status               SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  cancelAtPeriodEnd    Boolean            @default(false)
+  canceledAt           DateTime?
+  trialEnd             DateTime?
+  metadata             Json?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  gymMember   GymMember   @relation(fields: [gymMemberId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([gymMemberId])
+}
+
+enum BillingInterval {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+  TRIALING
+  PAUSED
+}
+
+model PaymentEvent {
+  id                  String        @id @default(cuid())
+  workspaceId         String
+  gymMemberId         String?
+  stripeInvoiceId     String?       @unique
+  stripeChargeId      String?
+  amount              Float
+  currency            String        @default("usd")
+  status              PaymentStatus
+  description         String?
+  failureReason       String?
+  metadata            Json?
+  paidAt              DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  gymMember GymMember? @relation(fields: [gymMemberId], references: [id])
+
+  @@index([workspaceId])
+  @@index([gymMemberId])
+}
+
+enum PaymentStatus {
+  SUCCEEDED
+  FAILED
+  PENDING
+  REFUNDED
+}
+
+// ─── Attendance ───────────────────────────────────────────────────────────────
+
+model AttendanceEvent {
+  id          String   @id @default(cuid())
+  workspaceId String
+  gymMemberId String
+  className   String
+  instructorName String?
+  attendedAt  DateTime
+  duration    Int?     // minutes
+  checkInType CheckInType @default(MANUAL)
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  gymMember GymMember @relation(fields: [gymMemberId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([gymMemberId])
+  @@index([attendedAt])
+}
+
+enum CheckInType {
+  APP
+  KIOSK
+  MANUAL
+  BOOKING
+}
+
+// ─── Reviews ─────────────────────────────────────────────────────────────────
+
+model Review {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  gymMemberId   String?
+  source        ReviewSource @default(GOOGLE)
+  rating        Float
+  text          String?  @db.Text
+  sentimentScore Float?  // -1 to 1
+  sentimentLabel SentimentLabel?
+  authorName    String?
+  authorAvatar  String?
+  reviewedAt    DateTime
+  responseText  String?  @db.Text
+  respondedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  gymMember GymMember? @relation(fields: [gymMemberId], references: [id])
+
+  @@index([workspaceId])
+  @@index([reviewedAt])
+}
+
+enum ReviewSource {
+  GOOGLE
+  YELP
+  FACEBOOK
+  INTERNAL
+}
+
+enum SentimentLabel {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+// ─── Social Metrics ───────────────────────────────────────────────────────────
+
+model SocialMetric {
+  id               String      @id @default(cuid())
+  workspaceId      String
+  platform         SocialPlatform
+  followers        Int
+  reach            Int
+  impressions      Int
+  engagement       Float
+  posts            Int
+  clicks           Int
+  profileViews     Int
+  recordedAt       DateTime
+  createdAt        DateTime    @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([recordedAt])
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  FACEBOOK
+  TIKTOK
+  TWITTER
+}
+
+// ─── Metric Snapshots (aggregated) ────────────────────────────────────────────
+
+model MetricSnapshot {
+  id                      String   @id @default(cuid())
+  workspaceId             String
+  period                  SnapshotPeriod
+  periodStart             DateTime
+  periodEnd               DateTime
+
+  // Revenue
+  mrr                     Float    @default(0)
+  arr                     Float    @default(0)
+  totalRevenue            Float    @default(0)
+  revenuePerMember        Float    @default(0)
+  newMrr                  Float    @default(0)
+  churnedMrr              Float    @default(0)
+  expansionMrr            Float    @default(0)
+
+  // Members
+  totalMembers            Int      @default(0)
+  activeMembers           Int      @default(0)
+  newMembers              Int      @default(0)
+  churnedMembers          Int      @default(0)
+  churnRate               Float    @default(0)
+  retentionRate           Float    @default(0)
+  ltv                     Float    @default(0)
+
+  // Attendance
+  totalAttendance         Int      @default(0)
+  avgAttendancePerMember  Float    @default(0)
+  classUtilization        Float    @default(0)
+
+  // Reviews
+  avgRating               Float    @default(0)
+  totalReviews            Int      @default(0)
+  avgSentimentScore       Float    @default(0)
+  positiveReviews         Int      @default(0)
+  negativeReviews         Int      @default(0)
+
+  // Social
+  followers               Int      @default(0)
+  engagement              Float    @default(0)
+
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, period, periodStart])
+  @@index([workspaceId])
+}
+
+enum SnapshotPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+// ─── Risk Scoring ─────────────────────────────────────────────────────────────
+
+model RiskScore {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  gymMemberId   String
+  score         Float    // 0-100
+  level         RiskLevel
+  reasons       String[] // reason codes
+  suggestions   String[] // suggested actions
+  computedAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  gymMember GymMember @relation(fields: [gymMemberId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([gymMemberId])
+  @@index([score])
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// ─── Recommendations ──────────────────────────────────────────────────────────
+
+model Recommendation {
+  id              String             @id @default(cuid())
+  workspaceId     String
+  title           String
+  description     String             @db.Text
+  impact          ImpactLevel
+  category        RecommendationCategory
+  status          RecommendationStatus @default(NEW)
+  whyItMatters    String             @db.Text
+  playbook        String[]           // step-by-step
+  emailTemplate   String?            @db.Text
+  smsTemplate     String?
+  estimatedRevenue Float?
+  affectedMembers Int?
+  metadata        Json?
+  acceptedAt      DateTime?
+  dismissedAt     DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([status])
+}
+
+enum ImpactLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RecommendationCategory {
+  RETENTION
+  REVENUE
+  MARKETING
+  OPERATIONS
+  ENGAGEMENT
+}
+
+enum RecommendationStatus {
+  NEW
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  DISMISSED
+}
+
+// ─── Automation ───────────────────────────────────────────────────────────────
+
+model AutomationRule {
+  id              String          @id @default(cuid())
+  workspaceId     String
+  name            String
+  description     String?
+  enabled         Boolean         @default(true)
+  dryRun          Boolean         @default(false)
+  trigger         AutomationTrigger
+  conditions      Json            // { field, operator, value }[]
+  actions         Json            // { type, config }[]
+  lastRunAt       DateTime?
+  runCount        Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs      AutomationRun[]
+
+  @@index([workspaceId])
+}
+
+enum AutomationTrigger {
+  RISK_SCORE_HIGH
+  PAYMENT_FAILED
+  SUBSCRIPTION_CANCELED
+  ATTENDANCE_DROP
+  LOW_UTILIZATION
+  NEGATIVE_REVIEW
+  MEMBER_INACTIVE
+  MANUAL
+}
+
+model AutomationRun {
+  id              String          @id @default(cuid())
+  workspaceId     String
+  ruleId          String
+  status          RunStatus       @default(PENDING)
+  trigger         String
+  affectedMembers Int             @default(0)
+  actionsExecuted Int             @default(0)
+  log             String[]
+  error           String?
+  isDryRun        Boolean         @default(false)
+  startedAt       DateTime        @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime        @default(now())
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([ruleId])
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+// ─── Jobs ──────────────────────────────────────────────────────────────────────
+
+model JobRun {
+  id          String    @id @default(cuid())
+  workspaceId String?
+  name        String
+  type        JobType
+  status      RunStatus @default(PENDING)
+  log         String[]
+  error       String?
+  metadata    Json?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId])
+  @@index([type])
+}
+
+enum JobType {
+  STRIPE_SYNC
+  BOOKING_SYNC
+  REVIEWS_SYNC
+  INSTAGRAM_SYNC
+  METRICS_COMPUTE
+  RISK_COMPUTE
+  RECOMMENDATIONS_GENERATE
+  AUTOMATION_RUN
+}
